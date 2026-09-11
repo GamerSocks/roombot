@@ -1,0 +1,9 @@
+repositories:
+  external/create_robot_lyrical:
+    type: git
+    url: https://github.com/GamerSocks/create_robot_lyrical.git
+    version: 5bc5a4a2719ae604b2f92f36d50b69ef5dc3a40f
+  external/bno08x_ros2_driver_lyrical:
+    type: git
+    url: https://github.com/GamerSocks/bno08x_ros2_driver_lyrical.git
+    version: 7de3c3209738ca93b799d722f13af3a70b2e3773
