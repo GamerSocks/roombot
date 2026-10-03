@@ -15,13 +15,18 @@ bno08x_driver:
       imu:
         enabled: true
         rate: 100  # Hz
-        # Starting values from the driver config; tune for this sensor.
+        # Placeholder orientation variances (rad^2); not characterized.
         orientation_covariance: [3.73e-3, 0.0, 0.0,
                                  0.0, 3.73e-3, 0.0,
                                  0.0, 0.0, 3.73e-3]
+        # Angular velocity variances ((rad/s)^2): x/y are placeholders.
+        # z: initial estimate supported by move-and-settle measurements
+        # (pooled variance 2.47e-6); residual vibration/zeroing may affect it.
         gyrometer_covariance:   [2.93e-3, 0.0, 0.0,
                                  0.0, 2.93e-3, 0.0,
-                                 0.0, 0.0, 2.93e-3]
+                                 0.0, 0.0, 3.0e-6]
+        # Placeholder acceleration variances ((m/s^2)^2); not characterized.
         linear_covariance:      [0.1225, 0.0, 0.0,
                                  0.0, 0.1225, 0.0,
                                  0.0, 0.0, 0.1225]
+        # Off-diagonal zeros assume uncorrelated axes; not characterized.
