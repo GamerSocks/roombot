@@ -1,13 +1,14 @@
 # Roombot workspace
 
 ROS 2 Lyrical workspace for Ubuntu 26.04. External source dependencies are
-recorded in `dependencies.repos` using full Git commit hashes.
+recorded in `dependencies.repos`, tracking each fork's `lyrical` branch.
 
 ## Layout
 
 ```text
 dependencies.repos
 src/
+  roombot_bringup/
   external/
     create_robot_lyrical/
     bno08x_ros2_driver_lyrical/
@@ -19,8 +20,8 @@ The external checkouts are separate Git repositories and are ignored here:
 - [create_robot_lyrical](https://github.com/GamerSocks/create_robot_lyrical)
 - [bno08x_ros2_driver_lyrical](https://github.com/GamerSocks/bno08x_ros2_driver_lyrical)
 
-Changes to either driver belong in its source fork. Future Roombot packages can
-live directly under `src/` and be tracked by this workspace repository.
+Changes to either driver belong in its source fork. Roombot packages live
+directly under `src/` and are tracked by this workspace repository.
 
 ## Setup and build
 
@@ -31,7 +32,7 @@ sudo apt update
 sudo apt install python3-vcstool python3-rosdep python3-colcon-common-extensions
 ```
 
-Clone the workspace, then import the pinned source dependencies. `rosdep` must
+Clone the workspace, then import the latest source dependencies. `rosdep` must
 already be initialized; run `rosdep update` if its dependency database needs
 refreshing.
 
@@ -49,6 +50,42 @@ source install/setup.bash
 Manifest paths are relative to `src/`. In a new terminal, source the ROS base
 and this workspace's `install/setup.bash` before using its packages.
 
+## Roomba 675 / Create 2
+
+After building and sourcing the workspace, launch Roombot with:
+
+```bash
+ros2 launch roombot_bringup roombot.launch.py
+```
+
+This starts the BNO085 IMU driver and includes `create_bringup/create_2.launch`,
+starting the Create 2 driver and its robot description.
+The Create driver uses the Create 2 baud rate of 115200,
+the serial device `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_BG03FSHI-if00-port0`,
+and `oi_mode_workaround: true` for the Roomba 675's OI mode reporting workaround.
+The serial path and workaround are configured in
+`src/roombot_bringup/config/roomba_675.yaml`, which lists all Create driver
+parameters. Model-derived axle length and wheel quantization variances are
+shown as commented examples so the driver continues to calculate their defaults.
+
+## Python linting
+
+Run `ruff check .` from the workspace root to lint new Python code.
+Run `ruff check --show-files .` to see the selected files.
+Install Ruff separately if it is not already available (for example, `pipx install ruff`).
+
+`ruff.toml` explicitly opts in Python files written from scratch for this workspace,
+starting with `src/roombot_bringup/launch/roombot.launch.py`.
+Add each future Python file to `include` only if it was written from scratch;
+do not add existing or vendored files.
+External drivers and build outputs are excluded even when passed explicitly to Ruff.
+
+The rules follow the [ROS 2 Python style guidance](https://github.com/ros2/ros2_documentation/blob/lyrical/source/The-ROS2-Project/Contributing/Code-Style-Language-Versions.rst):
+PEP 8, single quotes where escaping is unnecessary, and one import per line.
+The line limit is 99 characters to match [ament_flake8](https://github.com/ament/ament_lint/blob/lyrical/ament_flake8/ament_flake8/configuration/ament_flake8.ini).
+Use hanging indents for continuation lines when writing code; Ruff's lint rules
+do not enforce every ROS 2 layout convention and do not replace the ament checks.
+
 ## BNO085 over I2C
 
 The BNO fork's `lyrical` branch starts from upstream `bnbhat/add-covariance` commit
@@ -56,23 +93,51 @@ The BNO fork's `lyrical` branch starts from upstream `bnbhat/add-covariance` com
 configurable IMU covariances. It adds a Lyrical CMake compatibility fix using
 exported ROS targets instead of `ament_target_dependencies`.
 
-The ROS package is named `bno08x_driver`. Its I2C configuration is in
-`src/external/bno08x_ros2_driver_lyrical/config/bno085_i2c.yaml`.
-Adjust `i2c.bus` (default `/dev/i2c-7`) and `i2c.address` (default `0x4A`) to
-match the connected hardware before launching the driver. Rebuild after
-changing configuration so the installed configuration is current.
+The Roombot launch file starts `bno08x_driver` using
+`src/roombot_bringup/config/bno085_i2c.yaml`.
+It uses `/dev/i2c-1` at address `0x4A`, publishes IMU data at 100 Hz with
+frame ID `imu`, and disables magnetic-field publication.
+Keep `i2c.address` quoted because the driver expects a string.
+Rebuild after adding the config so it is available in the installed package.
+
+To start only the IMU from the workspace root after sourcing the workspace:
+
+```bash
+ros2 run bno08x_driver bno08x_driver --ros-args \
+  -r __node:=bno08x_driver \
+  --params-file src/roombot_bringup/config/bno085_i2c.yaml
+```
+
+The executable's default node name is `bno08x_ros`.
+The name remapping makes it match the config's `bno08x_driver` key;
+the bringup launch file already sets this name.
 
 The IMU covariance defaults are tunable starting values, not measurements of
 this sensor. Hardware communication and IMU fusion have not been tested here.
 
-## Updating a dependency
+## Updating dependencies
 
-1. Make, validate, commit, and push the change in the corresponding source fork.
-2. Update that dependency's `version` in `dependencies.repos` to the full commit
-   hash that was pushed. Keep the local dependency checkout at that commit.
-3. Install any changed dependencies with `rosdep`, rebuild, and validate the
-   workspace before committing the manifest update here.
+New imports use the latest commit on each fork's `lyrical` branch. To update
+existing checkouts, run from the workspace root:
 
-Update pins deliberately; a branch moving upstream does not change this
-workspace's recorded dependencies. The manifest pins Git source revisions,
-but does not lock APT package versions installed by `rosdep`.
+```bash
+vcs custom src/external --git --args pull --ff-only
+source /opt/ros/lyrical/setup.bash
+rosdep install --from-paths src --ignore-src --rosdistro lyrical -y
+colcon build --symlink-install
+source install/setup.bash
+```
+
+Both checkouts should stay on their `lyrical` branches. The pull command only
+fast-forwards; resolve any local changes or diverged history before retrying.
+Pulling the workspace repository or running a build alone does not update the
+external repositories.
+
+The bundled `libcreate` source updates with `create_robot_lyrical`. Changes in
+the separate upstream `AutonomyLab/libcreate` repository must first be
+incorporated into that fork.
+
+Make, validate, commit, and push driver changes in the corresponding source
+fork. No manifest change is needed for new commits on the tracked branches.
+Branch tracking means fresh imports can use different revisions over time;
+APT package versions installed by `rosdep` are also not locked.

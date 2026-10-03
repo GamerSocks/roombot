@@ -1,0 +1,26 @@
+# Opt in only Python files written from scratch for this workspace.
+# Add each new file explicitly; do not add existing files.
+include = ["src/roombot_bringup/launch/roombot.launch.py"]
+extend-exclude = ["src/external", "build", "install", "log"]
+force-exclude = true
+
+# ROS 2's ament_flake8 configuration uses a 99-character line limit.
+line-length = 99
+indent-width = 4
+
+[lint]
+select = ["E", "F", "W", "I", "Q"]
+
+[lint.isort]
+force-single-line = true
+order-by-type = false
+
+[lint.flake8-quotes]
+inline-quotes = "single"
+multiline-quotes = "double"
+docstring-quotes = "double"
+avoid-escape = true
+
+[format]
+quote-style = "single"
+indent-style = "space"

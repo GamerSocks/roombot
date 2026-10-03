@@ -1,0 +1,27 @@
+bno08x_driver:
+  ros__parameters:
+    frame_id: "imu"
+
+    i2c:
+      enabled: true
+      bus: "/dev/i2c-1"
+      # The driver expects the hexadecimal address as a string.
+      address: "0x4A"
+
+    publish:
+      magnetic_field:
+        enabled: false
+        rate: 100  # Hz
+      imu:
+        enabled: true
+        rate: 100  # Hz
+        # Starting values from the driver config; tune for this sensor.
+        orientation_covariance: [3.73e-3, 0.0, 0.0,
+                                 0.0, 3.73e-3, 0.0,
+                                 0.0, 0.0, 3.73e-3]
+        gyrometer_covariance:   [2.93e-3, 0.0, 0.0,
+                                 0.0, 2.93e-3, 0.0,
+                                 0.0, 0.0, 2.93e-3]
+        linear_covariance:      [0.1225, 0.0, 0.0,
+                                 0.0, 0.1225, 0.0,
+                                 0.0, 0.0, 0.1225]
