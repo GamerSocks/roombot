@@ -1,0 +1,22 @@
+<?xml version="1.0" ?>
+<robot name="create_2_with_lidar" xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:include filename="$(find create_description)/urdf/create_2.urdf.xacro" />
+
+  <link name="imu" />
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_footprint" />
+    <child link="imu" />
+    <!-- Position is a placeholder for angular velocity use only.
+         Mounting axes: x forward, y left, z up (aligned with the base). -->
+    <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
+  </joint>
+
+  <link name="laser" />
+
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_footprint" />
+    <child link="laser" />
+    <origin xyz="-0.1028 0.0 0.1028" rpy="0.0 0.0 ${pi}" />
+  </joint>
+</robot>

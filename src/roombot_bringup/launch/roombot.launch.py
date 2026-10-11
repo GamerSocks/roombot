@@ -1,8 +1,14 @@
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
 from launch.actions import IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import AnyLaunchDescriptionSource
+from launch.substitutions import Command
+from launch.substitutions import FindExecutable
+from launch.substitutions import LaunchConfiguration
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -16,7 +22,23 @@ def generate_launch_description():
 
     create_driver = IncludeLaunchDescription(
         AnyLaunchDescriptionSource(create_launch),
-        launch_arguments={'config': roomba_config}.items(),
+        launch_arguments={'config': roomba_config, 'desc': 'false'}.items(),
+    )
+
+    robot_xacro = PathJoinSubstitution(
+        [FindPackageShare('roombot_bringup'), 'urdf', 'create_2_with_lidar.urdf.xacro']
+    )
+    robot_description = ParameterValue(
+        Command([FindExecutable(name='xacro'), ' ', robot_xacro]),
+        value_type=str,
+    )
+
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        name='robot_state_publisher',
+        output='screen',
+        parameters=[{'robot_description': robot_description}],
     )
 
     bno085_config = PathJoinSubstitution(
@@ -29,9 +51,48 @@ def generate_launch_description():
         name='bno08x_driver',
         output='screen',
         parameters=[bno085_config],
+        condition=IfCondition(LaunchConfiguration('imu')),
+    )
+
+    rplidar_config = PathJoinSubstitution(
+        [FindPackageShare('roombot_bringup'), 'config', 'rplidar_c1.yaml']
+    )
+
+    rplidar_driver = Node(
+        package='lgdx_rplidar_c1',
+        executable='rplidar_c1_node',
+        name='rplidar_c1_node',
+        output='screen',
+        parameters=[rplidar_config],
+        remappings=[('scan', 'scan_raw')],
+        condition=IfCondition(LaunchConfiguration('lidar')),
+    )
+
+    laser_filter_config = PathJoinSubstitution(
+        [FindPackageShare('roombot_bringup'), 'config', 'laser_filter.yaml']
+    )
+
+    laser_filter = Node(
+        package='laser_filters',
+        executable='scan_to_scan_filter_chain',
+        name='scan_to_scan_filter_chain',
+        output='screen',
+        parameters=[laser_filter_config],
+        remappings=[('scan', 'scan_raw'), ('scan_filtered', 'scan')],
+        condition=IfCondition(LaunchConfiguration('lidar')),
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'imu', default_value='true', description='Start the BNO085 IMU driver',
+        ),
+        DeclareLaunchArgument(
+            'lidar', default_value='true',
+            description='Start the RPLIDAR driver and laser filter',
+        ),
         create_driver,
+        robot_state_publisher,
         bno085_driver,
+        rplidar_driver,
+        laser_filter,
     ])

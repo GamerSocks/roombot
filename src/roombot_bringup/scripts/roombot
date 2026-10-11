@@ -1,0 +1,2 @@
+#!/bin/sh
+exec ros2 launch roombot_bringup roombot.launch.py "$@"

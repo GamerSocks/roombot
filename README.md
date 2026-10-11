@@ -55,11 +55,24 @@ and this workspace's `install/setup.bash` before using its packages.
 After building and sourcing the workspace, launch Roombot with:
 
 ```bash
+ros2 run roombot_bringup roombot
+```
+
+This shortcut forwards any additional arguments to the launch command:
+
+```bash
 ros2 launch roombot_bringup roombot.launch.py
 ```
 
-This starts the BNO085 IMU driver and includes `create_bringup/create_2.launch`,
-starting the Create 2 driver and its robot description.
+This starts the BNO085 IMU driver, RPLIDAR C1 driver, laser box filter and
+Create 2 driver, and publishes the Create 2 robot description with its lidar.
+Both sensors are enabled by default. Pass `imu:=false` to skip the IMU driver,
+or `lidar:=false` to skip the lidar driver and laser filter. For example:
+
+```bash
+ros2 run roombot_bringup roombot imu:=false lidar:=false
+```
+
 The Create driver uses the Create 2 baud rate of 115200,
 the serial device `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_BG03FSHI-if00-port0`,
 and `oi_mode_workaround: true` for the Roomba 675's OI mode reporting workaround.
@@ -114,6 +127,32 @@ the bringup launch file already sets this name.
 
 The IMU covariance defaults are tunable starting values, not measurements of
 this sensor. Hardware communication and IMU fusion have not been tested here.
+
+## RPLIDAR C1 and laser filtering
+
+Bringup uses the Lyrical `lgdx_rplidar_c1` driver with
+`src/roombot_bringup/config/rplidar_c1.yaml`. It publishes raw scans on
+`/scan_raw`; `laser_filters` publishes the resulting scans on `/scan`.
+Configure SLAM to consume `/scan`.
+
+The serial port uses the configured CP2102N adapter's stable
+`/dev/serial/by-id/...` path, so it remains valid when `/dev/ttyUSB*` numbering
+changes. The C1 uses 460800 baud and publishes scans in the `laser` frame.
+
+`src/roombot_bringup/config/laser_filter.yaml` defines a box in the
+`base_footprint` frame. Its min/max bounds, in metres, enclose an obstructing
+robot part. Adjust them to match the hardware, allowing a small margin and
+ensuring the Z bounds include the laser scan plane.
+With `invert: false`, returns inside the box become `NaN`.
+
+The Roombot Xacro includes the original Create 2 description and adds a
+`laser` link attached to `base_footprint` by the fixed `laser_joint`, with
+`xyz="-0.1028 0.0 0.1028"` metres and a yaw of pi radians. Verify this mounting
+pose against the hardware before using SLAM. The separately mounted BNO085
+uses the `imu` link, currently coincident and aligned with `base_footprint`
+for angular velocity use. `robot_state_publisher` publishes both transforms.
+Compare `/scan_raw` and `/scan` in RViz after configuring the box.
+Rebuild after adding these configuration files so they are installed.
 
 ## Updating dependencies
 
