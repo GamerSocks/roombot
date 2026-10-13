@@ -81,6 +81,34 @@ The serial path and workaround are configured in
 parameters. Model-derived axle length and wheel quantization variances are
 shown as commented examples so the driver continues to calculate their defaults.
 
+### Wheel balance
+
+`wheel_balance` in `src/roombot_bringup/config/roomba_675.yaml` adjusts wheel
+commands to compensate for consistent physical drift. It defaults to `0.0`
+(no correction) and must be finite and strictly between -1 and 1.
+
+For forward travel, positive values bias right to compensate for leftward
+drift; negative values bias left to compensate for rightward drift.
+For example, `0.02` multiplies the left wheel command by 1.02 and the right
+by 0.98. The correction also applies to reverse motion and turns; zero wheel
+commands stay zero. At the wheel speed limit, both corrected commands are
+scaled together to preserve their ratio, reducing the requested overall speed.
+
+Tune it while the driver is running, starting with small changes:
+
+```bash
+ros2 param set /create_driver wheel_balance 0.02
+```
+
+The new value applies to the next `cmd_vel` message. Save the chosen value in
+the YAML file for subsequent launches. Runtime changes are not saved
+automatically. Check straight travel in both directions at representative
+speeds; this is a fixed correction, not an IMU heading controller.
+
+Encoder-based odometry remains independent of this command correction.
+Calibrate `left_wheel_distance_scale`, `right_wheel_distance_scale`, and
+`odometry_axle_length` separately when calibrating measured motion.
+
 ## Python linting
 
 Run `ruff check .` from the workspace root to lint new Python code.
