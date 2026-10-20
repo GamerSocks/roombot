@@ -1,0 +1,24 @@
+# Limits velocity, acceleration and deceleration of cmd_vel before it reaches the driver.
+# Index order: [x, y, theta]; y is unused on a diff drive.
+velocity_smoother:
+  ros__parameters:
+    # Rate (Hz) of smoothed commands; matches the driver loop_hz.
+    smoothing_frequency: 50.0
+    # Ramp from the last smoothed command, not from measured odometry.
+    feedback: "OPEN_LOOP"
+    # Scale all axes together when one hits its limit, keeping the path curvature.
+    scale_velocities: true
+    max_velocity: [0.5, 0.0, 4.0]       # m/s, rad/s (Create 2 wheel limit 0.5 m/s)
+    min_velocity: [-0.5, 0.0, -4.0]
+    max_accel: [0.5, 0.0, 3.0]          # m/s^2, rad/s^2
+    max_decel: [-1.0, 0.0, -6.0]
+    deadband_velocity: [0.0, 0.0, 0.0]
+    # Seconds without input before ramping to zero; matches the driver latch_cmd_duration.
+    velocity_timeout: 0.2
+    # The driver subscribes geometry_msgs/Twist.
+    enable_stamped_cmd_vel: false
+
+lifecycle_manager_velocity_smoother:
+  ros__parameters:
+    autostart: true
+    node_names: ["velocity_smoother"]

@@ -1,5 +1,6 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
+from launch.actions import GroupAction
 from launch.actions import IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import AnyLaunchDescriptionSource
@@ -8,6 +9,7 @@ from launch.substitutions import FindExecutable
 from launch.substitutions import LaunchConfiguration
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.actions import SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
@@ -20,9 +22,33 @@ def generate_launch_description():
         [FindPackageShare('create_bringup'), 'launch', 'create_2.launch']
     )
 
-    create_driver = IncludeLaunchDescription(
-        AnyLaunchDescriptionSource(create_launch),
-        launch_arguments={'config': roomba_config, 'desc': 'false'}.items(),
+    # The driver receives cmd_vel only through the velocity smoother.
+    create_driver = GroupAction([
+        SetRemap(src='cmd_vel', dst='cmd_vel_smoothed'),
+        IncludeLaunchDescription(
+            AnyLaunchDescriptionSource(create_launch),
+            launch_arguments={'config': roomba_config, 'desc': 'false'}.items(),
+        ),
+    ])
+
+    smoother_config = PathJoinSubstitution(
+        [FindPackageShare('roombot_bringup'), 'config', 'velocity_smoother.yaml']
+    )
+
+    velocity_smoother = Node(
+        package='nav2_velocity_smoother',
+        executable='velocity_smoother',
+        name='velocity_smoother',
+        output='screen',
+        parameters=[smoother_config],
+    )
+
+    velocity_smoother_lifecycle = Node(
+        package='nav2_lifecycle_manager',
+        executable='lifecycle_manager',
+        name='lifecycle_manager_velocity_smoother',
+        output='screen',
+        parameters=[smoother_config],
     )
 
     robot_xacro = PathJoinSubstitution(
@@ -91,6 +117,8 @@ def generate_launch_description():
             description='Start the RPLIDAR driver and laser filter',
         ),
         create_driver,
+        velocity_smoother,
+        velocity_smoother_lifecycle,
         robot_state_publisher,
         bno085_driver,
         rplidar_driver,
