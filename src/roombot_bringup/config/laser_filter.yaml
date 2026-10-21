@@ -8,10 +8,10 @@ scan_to_scan_filter_chain:
         box_frame: "base_footprint"
         # Enclose the obstructing part with a small margin; the Z bounds
         # must include the laser scan plane at its mounting height.
-        min_x: 0.09
-        max_x: 0.11
-        min_y: 0.07
-        max_y: 0.105
+        min_x: 0.06
+        max_x: 0.10
+        min_y: 0.06
+        max_y: 0.10
         min_z: -0.2
         max_z: 0.2
         # Remove returns inside the box.
