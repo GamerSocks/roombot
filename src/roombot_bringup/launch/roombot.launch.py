@@ -1,15 +1,12 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.actions import GroupAction
-from launch.actions import IncludeLaunchDescription
 from launch.conditions import IfCondition
-from launch.launch_description_sources import AnyLaunchDescriptionSource
 from launch.substitutions import Command
 from launch.substitutions import FindExecutable
 from launch.substitutions import LaunchConfiguration
+from launch.substitutions import NotSubstitution
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node
-from launch_ros.actions import SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
@@ -18,18 +15,25 @@ def generate_launch_description():
     roomba_config = PathJoinSubstitution(
         [FindPackageShare('roombot_bringup'), 'config', 'roomba_675.yaml']
     )
-    create_launch = PathJoinSubstitution(
-        [FindPackageShare('create_bringup'), 'launch', 'create_2.launch']
-    )
 
     # The driver receives cmd_vel only through the velocity smoother.
-    create_driver = GroupAction([
-        SetRemap(src='cmd_vel', dst='cmd_vel_smoothed'),
-        IncludeLaunchDescription(
-            AnyLaunchDescriptionSource(create_launch),
-            launch_arguments={'config': roomba_config, 'desc': 'false'}.items(),
-        ),
-    ])
+    # It publishes odom -> base_footprint itself only when the EKF is not running.
+    create_driver = Node(
+        package='create_driver',
+        executable='create_driver',
+        name='create_driver',
+        output='screen',
+        parameters=[
+            roomba_config,
+            {
+                'robot_model': 'CREATE_2',
+                'publish_tf': ParameterValue(
+                    NotSubstitution(LaunchConfiguration('ekf')), value_type=bool
+                ),
+            },
+        ],
+        remappings=[('cmd_vel', 'cmd_vel_smoothed')],
+    )
 
     smoother_config = PathJoinSubstitution(
         [FindPackageShare('roombot_bringup'), 'config', 'velocity_smoother.yaml']
@@ -108,6 +112,20 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('lidar')),
     )
 
+    ekf_config = PathJoinSubstitution(
+        [FindPackageShare('roombot_bringup'), 'config', 'ekf.yaml']
+    )
+
+    # Publishes odom -> base_footprint; create_driver publish_tf is disabled.
+    ekf = Node(
+        package='robot_localization',
+        executable='ekf_node',
+        name='ekf_filter_node',
+        output='screen',
+        parameters=[ekf_config],
+        condition=IfCondition(LaunchConfiguration('ekf')),
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument(
             'imu', default_value='true', description='Start the BNO085 IMU driver',
@@ -116,6 +134,10 @@ def generate_launch_description():
             'lidar', default_value='true',
             description='Start the RPLIDAR driver and laser filter',
         ),
+        DeclareLaunchArgument(
+            'ekf', default_value='true',
+            description='Start the EKF; if false, the driver publishes odom -> base_footprint',
+        ),
         create_driver,
         velocity_smoother,
         velocity_smoother_lifecycle,
@@ -123,4 +145,5 @@ def generate_launch_description():
         bno085_driver,
         rplidar_driver,
         laser_filter,
+        ekf,
     ])

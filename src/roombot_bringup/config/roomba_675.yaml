@@ -30,8 +30,8 @@ create_driver:
     # Driver publication/update loop rate (Hz), independent of sensor sample rate.
     loop_hz: 50.0
 
-    # Publish odom_frame -> base_frame TF; disable if another node publishes this transform.
-    publish_tf: true
+    # Publish odom_frame -> base_frame TF; roombot.launch.py sets it from its ekf argument.
+    publish_tf: false
 
     # Number of sensor intervals in the rolling velocity window (integer, 1..255).
     # Velocity = summed displacement / summed duration; larger windows add smoothing and lag.

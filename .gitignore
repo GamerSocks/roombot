@@ -3,3 +3,4 @@
 /log/
 /src/external/
 /maps/
+__pycache__/
