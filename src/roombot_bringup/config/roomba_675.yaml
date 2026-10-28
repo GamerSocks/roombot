@@ -35,7 +35,7 @@ create_driver:
 
     # Number of sensor intervals in the rolling velocity window (integer, 1..255).
     # Velocity = summed displacement / summed duration; larger windows add smoothing and lag.
-    velocity_window_size: 5
+    velocity_window_size: 1
 
     # Seconds (> 0): reject longer sample gaps and flag stale odometry.
     odometry_timeout: 1.0
@@ -47,18 +47,18 @@ create_driver:
     encoder_timing_tolerance: 0.05
 
     # Positive multipliers for systematic wheel-distance bias: corrected = raw * scale.
-    left_wheel_distance_scale: 1.0
-    right_wheel_distance_scale: 1.0
+    left_wheel_distance_scale: 0.990
+    right_wheel_distance_scale: 0.989
 
     # Effective wheel separation (m, > 0). Omit for model default:
     # CREATE_2 = 0.235; CREATE_1 and ROOMBA_400 = 0.258.
-    # odometry_axle_length: 0.235
+    odometry_axle_length: 0.233
 
     # Wheel travel variance: q_i = k_i * sum(abs(corrected wheel increments)) + q0_i.
     # Velocity uses the recent window; pose diffusion accumulates over the full trajectory.
-    # k_i units: m^2/m; nonnegative. These legacy 1.0 defaults require calibration.
-    left_wheel_noise_k: 1.0
-    right_wheel_noise_k: 1.0
+    # k_i units: m^2/m; nonnegative. Fitted from odomcal_01+02 (2026-10-27, held-out validated).
+    left_wheel_noise_k: 3.7e-5
+    right_wheel_noise_k: 3.7e-5
 
     # Endpoint variance q0_i (m^2, >= 0): omit for automatic defaults.
     # CREATE_2: corrected metres-per-tick squared / 6; other models: 0.
