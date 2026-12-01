@@ -73,14 +73,23 @@ def generate_launch_description():
         allow_substs=True,
     )
 
-    def nav2_node(package, executable):
+    def nav2_node(package, executable, parameters=(nav2_config,)):
         return Node(
             package=package,
             executable=executable,
             name=executable,
             output='screen',
-            parameters=[nav2_config],
+            parameters=list(parameters),
         )
+
+    # controller:=mppi overlays nav2_mppi.yaml, replacing the RPP controller (test).
+    def controller_server(context):
+        parameters = [nav2_config]
+        if LaunchConfiguration('controller').perform(context) == 'mppi':
+            parameters.append(PathJoinSubstitution(
+                [FindPackageShare('roombot_bringup'), 'config', 'nav2_mppi.yaml']
+            ))
+        return [nav2_node('nav2_controller', 'controller_server', parameters)]
 
     lifecycle_manager = Node(
         package='nav2_lifecycle_manager',
@@ -99,8 +108,12 @@ def generate_launch_description():
             'start_pose', default_value='',
             description='Robot pose "x,y,yaw" in the given map; empty starts at its first node',
         ),
+        DeclareLaunchArgument(
+            'controller', default_value='rpp', choices=['rpp', 'mppi'],
+            description='Path following controller',
+        ),
         OpaqueFunction(function=slam_toolbox_node),
-        nav2_node('nav2_controller', 'controller_server'),
+        OpaqueFunction(function=controller_server),
         nav2_node('nav2_planner', 'planner_server'),
         nav2_node('nav2_behaviors', 'behavior_server'),
         nav2_node('nav2_bt_navigator', 'bt_navigator'),

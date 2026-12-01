@@ -1,0 +1,98 @@
+# MPPI controller test: overlays nav2.yaml (navigation.launch.py controller:=mppi), replacing the
+# RPP FollowPath plugin. Based on the Nav2 (Lyrical) MPPI configuration guide example.
+#
+# Compute (Raspberry Pi 5): cost scales with batch_size * time_steps per control cycle. The guide
+# quotes 1000 @ 50 Hz or 2000 @ 30 Hz on a 4th gen i5; here 1000 @ 20 Hz. To lower the load,
+# reduce batch_size first, then time_steps. Keep iteration_count 1 and visualize false.
+
+controller_server:
+  ros__parameters:
+    controller_frequency: 20.0
+    FollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      # Horizon time_steps * model_dt = 2.8 s, 0.84 m at 0.3 m/s; fits the 3 x 3 m local costmap.
+      # model_dt matches the control period (1 / controller_frequency).
+      time_steps: 56
+      model_dt: 0.05
+      batch_size: 1000
+      iteration_count: 1
+      regenerate_noises: false
+      vx_std: 0.2
+      vy_std: 0.2
+      wz_std: 0.4
+      # 0.3 m/s, 0.7 rad/s; slow reversing to back out of tight spots (no rear bumper).
+      # PreferForwardCritic keeps it driving forward otherwise.
+      vx_max: 0.3
+      vx_min: -0.15
+      vy_max: 0.0
+      wz_max: 0.7
+      # Match the velocity smoother (velocity_smoother.yaml).
+      ax_max: 0.5
+      ax_min: -1.0
+      az_max: 3.0
+      temperature: 0.3
+      gamma: 0.015
+      motion_model: "diff_drive"
+      diff_drive:
+        plugin: "mppi::DiffDriveMotionModel"
+      visualize: false
+      critics: ["ConstraintCritic", "CostCritic", "GoalCritic", "GoalAngleCritic",
+        "PathAlignCritic", "PathFollowCritic", "PathAngleCritic", "PreferForwardCritic"]
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+      # threshold_to_consider: the guide suggests the horizon distance (here ~0.85 m) for a
+      # clean hand-off from path following to the goal critics.
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.85
+      GoalAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        threshold_to_consider: 0.5
+      PreferForwardCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
+      # The footprint is not circular (cable box behind), so check the full footprint. MPPI
+      # only does this where the point cost exceeds the circumscribed cost, which needs the
+      # inflation radius (0.32 m) above the circumscribed radius (0.306 m with padding).
+      CostCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.81
+        critical_cost: 300.0
+        consider_footprint: true
+        collision_cost: 1000000.0
+        near_goal_distance: 0.5
+        trajectory_point_step: 2
+      # offset_from_furthest baseline from the guide: horizon * max speed / path resolution / 3
+      # = 2.8 * 0.3 / 0.05 / 3 ~ 6 points (5 cm costmap/planner resolution).
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 14.0
+        max_path_occupancy_ratio: 0.05
+        trajectory_point_step: 4
+        threshold_to_consider: 0.5
+        offset_from_furthest: 6
+        use_path_orientations: false
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5
+        threshold_to_consider: 0.85
+      PathAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 2.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 1.0
+        mode: 0

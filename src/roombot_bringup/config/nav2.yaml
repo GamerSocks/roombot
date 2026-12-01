@@ -89,8 +89,9 @@ planner_server:
       lattice_filepath: "$(find-pkg-share nav2_smac_planner)/sample_primitives/5cm_resolution/0.5m_turning_radius/diff/output.json"
       tolerance: 0.25
       max_planning_time: 2.0                # s
-      # The controller does not reverse (allow_reversing: false).
-      allow_reverse_expansion: false
+      # Short reverse segments to back out of tight spots (lattice reverse_penalty, default 2.0).
+      # MPPI reverses (vx_min < 0); RPP does not (allow_reversing: false).
+      allow_reverse_expansion: true
       # Prefer straight segments with turns in place over arcs (diff drive):
       # cost per in-place rotation step (22.5 deg); default 5.0 made loops cheaper than turning.
       rotation_penalty: 2.0
