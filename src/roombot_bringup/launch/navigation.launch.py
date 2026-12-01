@@ -82,7 +82,7 @@ def generate_launch_description():
             parameters=list(parameters),
         )
 
-    # controller:=mppi overlays nav2_mppi.yaml, replacing the RPP controller (test).
+    # controller:=mppi (default) overlays nav2_mppi.yaml, replacing the RPP controller.
     def controller_server(context):
         parameters = [nav2_config]
         if LaunchConfiguration('controller').perform(context) == 'mppi':
@@ -109,7 +109,7 @@ def generate_launch_description():
             description='Robot pose "x,y,yaw" in the given map; empty starts at its first node',
         ),
         DeclareLaunchArgument(
-            'controller', default_value='rpp', choices=['rpp', 'mppi'],
+            'controller', default_value='mppi', choices=['rpp', 'mppi'],
             description='Path following controller',
         ),
         OpaqueFunction(function=slam_toolbox_node),

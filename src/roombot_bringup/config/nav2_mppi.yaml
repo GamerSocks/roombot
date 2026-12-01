@@ -1,4 +1,4 @@
-# MPPI controller test: overlays nav2.yaml (navigation.launch.py controller:=mppi), replacing the
+# MPPI controller (default): overlays nav2.yaml (navigation.launch.py controller:=mppi), replacing the
 # RPP FollowPath plugin. Based on the Nav2 (Lyrical) MPPI configuration guide example.
 #
 # Compute (Raspberry Pi 5): cost scales with batch_size * time_steps per control cycle. The guide
