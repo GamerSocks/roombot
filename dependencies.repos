@@ -7,3 +7,7 @@ repositories:
     type: git
     url: https://github.com/GamerSocks/bno08x_ros2_driver_lyrical.git
     version: lyrical
+  external/m-explore-ros2:
+    type: git
+    url: https://github.com/robo-friends/m-explore-ros2.git
+    version: main
