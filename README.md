@@ -60,34 +60,26 @@ lists these models:
 | Roomba 900 series, original Roomba | No |
 
 Other models need their own odometry calibration, footprint and driver
-settings. The serial cable below follows the Roomba 600 / Create 2 Open
-Interface; Create 1 and the Roomba 400 series use 57600 baud instead of 115200.
-
+settings. 
 ### Roomba serial cable
 
-The Roomba's serial port is a 7-pin Mini-DIN socket at the rear right of the robot,
-under a snap-off plastic cover. It uses **TTL serial at 0–5 V**, 115200 baud, 8 data
-bits, no parity, 1 stop bit, no flow control
+The Roomba's serial port is a 7-pin Mini-DIN socket under a snap-off plastic cover. It uses **TTL serial at 0–5 V** 
 ([iRobot Create 2 Open Interface Specification](https://cdn-shop.adafruit.com/datasheets/create_2_Open_Interface_Spec.pdf),
-based on the Roomba 600 series). A plain RS-232 port won't work, and 3.3 V-only
-adapters are not rated for the Roomba's 5 V output.
+based on the Roomba 600 series).
 
 Unless you have a ready-made USB cable for the Roomba (iRobot sold one for the
 Create 2), build one: solder a 7-pin Mini-DIN plug to an FT232R adapter set to
 5 V.
 
-| Mini-DIN pin | Roomba signal | FT232R adapter pin |
-| --- | --- | --- |
-| 3 | RXD (serial input to Roomba) | TX |
-| 4 | TXD (serial output from Roomba) | RX |
-| 6 or 7 | GND | GND |
-| 1, 2 | Vpwr (unregulated battery voltage) | **Leave unconnected** |
-| 5 | BRC (baud rate change) | Not needed |
+iRobot's
+[Create 2 Serial to USB Cable Creation](https://cdn-shop.adafruit.com/product-files/2438/Create_2_Serial_to_USB_Cable_Creation.pdf)
+guide shows the same build with an FTDI TTL-232R-5V adapter, including the wire
+colours of one particular cable. 
 
-The pin numbers follow the spec's diagram, which shows the socket on the robot.
-The plug mirrors it, so check each pin before soldering. Pins 1 and 2 carry raw
-battery voltage through a 200 mA fuse and must never touch the adapter's 5 V
-pin.
+Wire colours differ between cables, so don't rely on them. Before soldering, use
+a multimeter in continuity mode to find which wire belongs to which plug pin.
+Afterwards, check that TX, RX and GND reach the right adapter pins and that pins 1
+and 2 have no connection to the adapter at all.
 
 ---
 
