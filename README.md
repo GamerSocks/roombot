@@ -10,9 +10,9 @@ Roombot turns an iRobot Roomba 675 into an autonomous mapping robot built on
   when needed.
 - **Frontier exploration**: explore_lite drives the robot to the edges of the known
   map until the whole area is mapped, then returns to the start pose.
-- **Sensor fusion**: calibrated wheel odometry and IMU yaw rate are fused in an
-  EKF. 
-- **Lightweight**: everything runs on the Pi; a seperate machine is only needed for RViz.
+- **Sensor fusion**: calibrated wheel odometry and IMU yaw rate are fused in an EKF.
+- **Lightweight**: everything runs on the Pi; another machine is only needed for
+  RViz.
 
 ![Roombot: a Roomba 675 with lidar and Raspberry Pi 5 on top](docs/images/roombot.jpg)
 
@@ -27,13 +27,13 @@ Roombot turns an iRobot Roomba 675 into an autonomous mapping robot built on
 | 1 | iRobot Roomba 675 | 1 | The model Roombot is tested and tuned with; see [Other Roomba models](#other-roomba-models) |
 | 2 | Raspberry Pi 5, 8 GB | 1 | Runs Ubuntu 26.04 and the whole ROS 2 stack |
 | 3 | microSD card | 1 | For the Pi's operating system and saved maps |
-| 4 | Slamtec RPLIDAR C1 with UART adapter| 1 | 360° 2D lidar, up to 12 m range |
-| 6 | BNO085 IMU breakout board (I2C) | 1 | Connected to the Pi's GPIO header (`/dev/i2c-1`, address `0x4A`) |
-| 7 | USB to TTL serial adapter, FTDI FT232R, **5 V logic** | 1 | For the Roomba's serial port; see [Roomba serial cable](#roomba-serial-cable) |
-| 8 | 7-pin Mini-DIN male plug or cable | 1 | Fits the Roomba's serial port; soldered to the FT232R adapter |
-| 9 | USB Wi-Fi adapter | 1 | Network link for the PI |
-| 11 | USB power bank | 1 | Powers the Pi and the USB hub[^power] |
-| 12 | Powered USB hub with external power input | 1 | Fed from the power bank; supplies the USB devices[^power] |
+| 4 | Slamtec RPLIDAR C1 with UART adapter | 1 | 360° 2D lidar, up to 12 m range |
+| 5 | BNO085 IMU breakout board (I2C) | 1 | Connected to the Pi's GPIO header (`/dev/i2c-1`, address `0x4A`) |
+| 6 | USB to TTL serial adapter, FTDI FT232R, **5 V logic** | 1 | For the Roomba's serial port; see [Roomba serial cable](#roomba-serial-cable) |
+| 7 | 7-pin Mini-DIN male plug or cable | 1 | Fits the Roomba's serial port; soldered to the FT232R adapter |
+| 8 | USB Wi-Fi adapter | 1 | Network link for the Pi |
+| 9 | USB power bank | 1 | Powers the Pi and the USB hub[^power] |
+| 10 | Powered USB hub with external power input | 1 | Fed from the power bank; supplies the USB devices[^power] |
 
 [^power]: The Pi 5 expects a 5 V / 5 A USB-C supply. With a supply that does not
     deliver 5 A, as with most power banks, the Pi limits the total current on its
@@ -46,8 +46,9 @@ Roombot turns an iRobot Roomba 675 into an autonomous mapping robot built on
 ### Other Roomba models
 
 Roombot is **tested and tuned with the Roomba 675**: the odometry calibration,
-the footprint and the driver settings in `config/roomba_675.yaml` (for example
-the OI mode workaround) all come from this robot. The
+the footprint and the driver settings in
+`src/roombot_bringup/config/roomba_675.yaml` (for example the OI mode
+workaround) all come from this robot. The
 [Create driver](https://github.com/GamerSocks/create_robot_lyrical#supported-robots)
 lists these models:
 
@@ -119,10 +120,10 @@ flowchart LR
 
 Everything is started by two launch files in `roombot_bringup`:
 
-| Launch file | Starts | Arguments |
+| Launch file | Starts | Arguments (default) |
 | --- | --- | --- |
-| `roombot.launch.py` | Hardware: drivers, robot model, EKF, velocity smoother | `imu:=false`, `lidar:=false`, `ekf:=false` |
-| `navigation.launch.py` | slam_toolbox and Nav2 | `map:=<name>`, `start_pose:=x,y,yaw`, `controller:=mppi\|rpp` |
+| `roombot.launch.py` | Hardware: drivers, robot model, EKF, velocity smoother | `imu`, `lidar`, `ekf` (all `true`; set `false` to skip one) |
+| `navigation.launch.py` | slam_toolbox and Nav2 | `map:=<name>` (empty: fresh map), `start_pose:=x,y,yaw` (empty: the map's first pose), `controller:=mppi\|rpp` (`mppi`) |
 
 ```text
 src/
@@ -147,9 +148,9 @@ A typical session, after [installation](#installation):
    ```bash
    ros2 launch roombot_bringup navigation.launch.py
    ```
-3. **Open RViz on the laptop** (same network and `ROS_DOMAIN_ID`), add the `/map`
-   display and send goals with the **2D Goal Pose** tool. The map grows as the robot
-   drives.
+3. **Open RViz on another machine** (same network and `ROS_DOMAIN_ID`), add the
+   `/map` display and send goals with the **2D Goal Pose** tool. The map grows as
+   the robot drives.
 4. **Save the map** to continue it later. Maps live in `~/maps`:
    ```bash
    mkdir -p ~/maps
@@ -186,7 +187,7 @@ ros2 service call /navigate_to_pose/_action/cancel_goal action_msgs/srv/CancelGo
 ### Requirements
 
 - Raspberry Pi 5 with **Ubuntu 26.04** and **ROS 2 Lyrical**
-- A laptop with ROS 2 Lyrical and RViz for visualization (optional)
+- Another machine with ROS 2 Lyrical and RViz for visualization (optional)
 
 ### Build the workspace
 
@@ -198,9 +199,9 @@ sudo apt install python3-vcstool python3-rosdep python3-colcon-common-extensions
 ```
 
 Clone the workspace, import the driver forks and m-explore-ros2 (explore_lite
-has no Lyrical binary package) and install all other dependencies
-with `rosdep` (run `sudo rosdep init` and `rosdep update` first if rosdep is new on
-this machine):
+has no Lyrical binary package) and install all other dependencies with `rosdep`
+(run `sudo rosdep init` and `rosdep update` first if rosdep is new on this
+machine):
 
 ```bash
 git clone https://github.com/GamerSocks/roombot.git
