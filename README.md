@@ -1,40 +1,190 @@
-# Roombot workspace
+# Roombot
 
-ROS 2 Lyrical workspace for Ubuntu 26.04. External source dependencies are
-recorded in `dependencies.repos`, tracking each fork's `lyrical` branch.
+Roombot turns an iRobot Roomba 675 into an autonomous mapping robot built on
+**ROS 2 Lyrical**. A Raspberry Pi 5 on top runs the whole stack on board:
 
-## Layout
+- **SLAM**: builds a 2D lidar map of its surroundings with slam_toolbox, and saves
+  and continues maps across sessions.
+- **Autonomous navigation**: Nav2 plans collision-free paths with the robot's real
+  footprint and follows them with the MPPI controller, backing out of tight spots
+  when needed.
+- **Sensor fusion**: calibrated wheel odometry and IMU yaw rate are fused in an
+  EKF. Over a 15 min test drive the end-of-run drift dropped from 2.03 m / 143°
+  (raw odometry) to 0.17 m / 9°.
+- **Lightweight**: everything runs on the Pi; a laptop is only needed for RViz.
 
-```text
-dependencies.repos
-src/
-  roombot_bringup/
-  external/
-    create_robot_lyrical/
-    bno08x_ros2_driver_lyrical/
+> **📷 Image placeholder:** photo of the robot (`docs/images/roombot.jpg`)
+
+---
+
+## Hardware
+
+### Parts list
+
+| # | Part | Qty | Notes |
+| --- | --- | --- | --- |
+| 1 | iRobot Roomba 675 | 1 | The model Roombot is tested and tuned with; see [Other Roomba models](#other-roomba-models) |
+| 2 | Raspberry Pi 5, 8 GB | 1 | Runs Ubuntu 26.04 and the whole ROS 2 stack |
+| 3 | microSD card, 128 GB | 1 | For the Pi's operating system and saved maps |
+| 4 | Slamtec RPLIDAR C1 | 1 | 360° 2D lidar, up to 12 m range |
+| 5 | USB to UART adapter for the lidar (Silicon Labs CP2102N) | 1 | The lidar speaks TTL UART at 460800 baud; Slamtec's adapter board uses this chip |
+| 6 | BNO085 IMU breakout board (I2C) | 1 | Connected to the Pi's GPIO header (`/dev/i2c-1`, address `0x4A`) |
+| 7 | USB to TTL serial adapter, FTDI FT232R, **5 V logic** | 1 | For the Roomba's serial port; see [Roomba serial cable](#roomba-serial-cable) |
+| 8 | 7-pin Mini-DIN male plug or cable | 1 | Fits the Roomba's serial port; soldered to the FT232R adapter |
+| 9 | TP-Link USB Wi-Fi adapter (Realtek RTL8822BU) | 1 | Network link to the laptop; the one used here has USB ID `2357:0138` |
+| 10 | Female-to-female jumper wires | 4 | IMU to the Pi's GPIO header (3.3 V, GND, SDA, SCL) |
+| 11 | _TODO_ | | Power supply for the Pi and mounting hardware |
+
+### Other Roomba models
+
+Roombot is **tested and tuned with the Roomba 675**: the odometry calibration,
+the footprint and the driver settings in `config/roomba_675.yaml` (for example
+the OI mode workaround) all come from this robot. The
+[Create driver](https://github.com/GamerSocks/create_robot_lyrical#supported-robots)
+lists these models:
+
+| Model | Driver support |
+| --- | --- |
+| iRobot Create 2 (firmware ≥ 3.2.6), Create 1, Roomba 400 series | Yes |
+| Roomba 700 and 800 series | Yes, verified by third parties |
+| Roomba 500 and 600 series | Yes, but not verified upstream (the 675 works here) |
+| Roomba 900 series, original Roomba | No |
+
+Other models need their own odometry calibration, footprint and driver
+settings. The serial cable below follows the Roomba 600 / Create 2 Open
+Interface; Create 1 and the Roomba 400 series use 57600 baud instead of 115200.
+
+### Roomba serial cable
+
+The Roomba's serial port is a 7-pin Mini-DIN socket at the rear right of the robot,
+under a snap-off plastic cover. It uses **TTL serial at 0–5 V**, 115200 baud, 8 data
+bits, no parity, 1 stop bit, no flow control
+([iRobot Create 2 Open Interface Specification](https://cdn-shop.adafruit.com/datasheets/create_2_Open_Interface_Spec.pdf),
+based on the Roomba 600 series). A plain RS-232 port won't work, and 3.3 V-only
+adapters are not rated for the Roomba's 5 V output.
+
+Unless you have a ready-made USB cable for the Roomba (iRobot sold one for the
+Create 2), build one: solder a 7-pin Mini-DIN plug to an FT232R adapter set to
+5 V.
+
+| Mini-DIN pin | Roomba signal | FT232R adapter pin |
+| --- | --- | --- |
+| 3 | RXD (serial input to Roomba) | TX |
+| 4 | TXD (serial output from Roomba) | RX |
+| 6 or 7 | GND | GND |
+| 1, 2 | Vpwr (unregulated battery voltage) | **Leave unconnected** |
+| 5 | BRC (baud rate change) | Not needed |
+
+The pin numbers follow the spec's diagram, which shows the socket on the robot.
+The plug mirrors it, so check each pin before soldering. Pins 1 and 2 carry raw
+battery voltage through a 200 mA fuse and must never touch the adapter's 5 V
+pin.
+
+> **USB power budget:** the lidar motor spin-up together with the USB Wi-Fi adapter
+> can exceed the Pi's USB power budget and reset all USB ports. Bring the Wi-Fi
+> adapter up only after the lidar is spinning.
+
+---
+
+## Software stack
+
+```mermaid
+flowchart LR
+    lidar[RPLIDAR C1] --> filter[laser_filters] -->|/scan| slam[slam_toolbox]
+    imu[BNO085] --> ekf[robot_localization EKF]
+    create[Roomba driver] -->|wheel odometry| ekf
+    ekf -->|odom → base_footprint| slam
+    slam -->|/map, map → odom| nav2[Nav2]
+    filter -->|/scan| nav2
+    nav2 -->|/cmd_vel| smoother[velocity smoother]
+    smoother -->|/cmd_vel_smoothed| create
 ```
 
-The workspace repository tracks the dependency manifest and workspace files.
-The external checkouts are separate Git repositories and are ignored here:
+| Component | Package | What it does |
+| --- | --- | --- |
+| Roomba driver | `create_driver` ([fork](https://github.com/GamerSocks/create_robot_lyrical)) | Drives the Roomba over its Open Interface, publishes wheel odometry |
+| Lidar | `lgdx_rplidar_c1`, `laser_filters` | Publishes scans; a box filter removes returns from the robot's own parts |
+| IMU | `bno08x_driver` ([fork](https://github.com/GamerSocks/bno08x_ros2_driver_lyrical)) | Publishes IMU data at 100 Hz |
+| Robot model | `robot_state_publisher` | Create 2 description plus lidar and IMU frames |
+| Odometry fusion | `robot_localization` | EKF fusing wheel odometry and IMU yaw rate |
+| SLAM | `slam_toolbox` | Online asynchronous mapping |
+| Planner | Nav2 Smac lattice | Plans with the full, non-circular footprint, including short reverse segments |
+| Controller | Nav2 MPPI (default) or Regulated Pure Pursuit | Follows the path at up to 0.3 m/s and 0.7 rad/s |
+| Velocity smoother | `nav2_velocity_smoother` | Limits acceleration before commands reach the driver |
 
-- [create_robot_lyrical](https://github.com/GamerSocks/create_robot_lyrical)
-- [bno08x_ros2_driver_lyrical](https://github.com/GamerSocks/bno08x_ros2_driver_lyrical)
+Everything is started by two launch files in `roombot_bringup`:
 
-Changes to either driver belong in its source fork. Roombot packages live
-directly under `src/` and are tracked by this workspace repository.
+| Launch file | Starts | Arguments |
+| --- | --- | --- |
+| `roombot.launch.py` | Hardware: drivers, robot model, EKF, velocity smoother | `imu:=false`, `lidar:=false`, `ekf:=false` |
+| `navigation.launch.py` | slam_toolbox and Nav2 | `map:=<name>`, `start_pose:=x,y,yaw`, `controller:=mppi\|rpp` |
 
-## Setup and build
+```text
+src/
+  roombot_bringup/      launch files, configuration, URDF (this repository)
+  external/             driver forks, imported with vcs (dependencies.repos)
+```
 
-Install ROS 2 Lyrical first, then install the workspace tools:
+---
+
+## Mapping session
+
+> **🎞️ Image placeholder:** recording of a mapping session in RViz
+> (`docs/images/mapping_session.gif`)
+
+A typical session, after [installation](#installation):
+
+1. **Start the robot** on the Pi:
+   ```bash
+   ros2 run roombot_bringup roombot
+   ```
+2. **Start mapping and navigation** in a second terminal on the Pi. Without a
+   `map` argument a fresh map is started:
+   ```bash
+   ros2 launch roombot_bringup navigation.launch.py
+   ```
+3. **Open RViz on the laptop** (same network and `ROS_DOMAIN_ID`), add the `/map`
+   display and send goals with the **2D Goal Pose** tool. The map grows as the robot
+   drives.
+4. **Save the map** to continue it later. Maps live in `~/maps`:
+   ```bash
+   mkdir -p ~/maps
+   ros2 service call /slam_toolbox/serialize_map slam_toolbox/srv/SerializePoseGraph \
+     "{filename: $HOME/maps/my_home}"
+   ```
+5. **Continue the map** in a later session. The robot starts at the map's first
+   pose, or at a given pose:
+   ```bash
+   ros2 launch roombot_bringup navigation.launch.py map:=my_home start_pose:=0.4,-0.7,1.0
+   ```
+
+To stop a running goal, use **Cancel** in RViz's Nav2 panel or:
+
+```bash
+ros2 service call /navigate_to_pose/_action/cancel_goal action_msgs/srv/CancelGoal "{}"
+```
+
+---
+
+## Installation
+
+### Requirements
+
+- Raspberry Pi 5 with **Ubuntu 26.04** and **ROS 2 Lyrical**
+- A laptop with ROS 2 Lyrical and RViz for visualization (optional)
+
+### Build the workspace
+
+Install the workspace tools:
 
 ```bash
 sudo apt update
 sudo apt install python3-vcstool python3-rosdep python3-colcon-common-extensions
 ```
 
-Clone the workspace, then import the latest source dependencies. `rosdep` must
-already be initialized; run `rosdep update` if its dependency database needs
-refreshing.
+Clone the workspace, import the driver forks and install all other dependencies
+with `rosdep` (run `sudo rosdep init` and `rosdep update` first if rosdep is new on
+this machine):
 
 ```bash
 git clone https://github.com/GamerSocks/roombot.git
@@ -47,164 +197,32 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-Manifest paths are relative to `src/`. In a new terminal, source the ROS base
-and this workspace's `install/setup.bash` before using its packages.
+Source `install/setup.bash` in every new terminal and after every build.
 
-## Roomba 675 / Create 2
+### Adapt to your hardware
 
-After building and sourcing the workspace, launch Roombot with:
+- **Serial ports**: the Roomba and lidar are addressed by their stable
+  `/dev/serial/by-id/...` paths. Set yours in
+  `src/roombot_bringup/config/roomba_675.yaml` and
+  `src/roombot_bringup/config/rplidar_c1.yaml` (list them with
+  `ls /dev/serial/by-id/`).
+- **Lidar mounting**: the lidar pose is defined in
+  `src/roombot_bringup/urdf/create_2_with_lidar.urdf.xacro`.
+- **Footprint**: Nav2 does not read the URDF collision geometry; the footprint
+  polygon is set in `src/roombot_bringup/config/nav2.yaml`.
 
-```bash
-ros2 run roombot_bringup roombot
-```
+With `--symlink-install`, edits to YAML files only need a restart of the launch
+file, not a rebuild.
 
-This shortcut forwards any additional arguments to the launch command:
-
-```bash
-ros2 launch roombot_bringup roombot.launch.py
-```
-
-This starts the BNO085 IMU driver, RPLIDAR C1 driver, laser box filter and
-Create 2 driver, and publishes the Create 2 robot description with its lidar.
-Both sensors are enabled by default. Pass `imu:=false` to skip the IMU driver,
-or `lidar:=false` to skip the lidar driver and laser filter. For example:
+### Run
 
 ```bash
-ros2 run roombot_bringup roombot imu:=false lidar:=false
+ros2 run roombot_bringup roombot                      # hardware
+ros2 launch roombot_bringup navigation.launch.py      # SLAM and navigation
 ```
 
-The Create driver uses the Create 2 baud rate of 115200,
-the serial device `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_BG03FSHI-if00-port0`,
-and `oi_mode_workaround: true` for the Roomba 675's OI mode reporting workaround.
-The serial path and workaround are configured in
-`src/roombot_bringup/config/roomba_675.yaml`, which lists all Create driver
-parameters. Model-derived axle length and wheel quantization variances are
-shown as commented examples so the driver continues to calculate their defaults.
+---
 
-### Wheel balance
+## License
 
-`wheel_balance` in `src/roombot_bringup/config/roomba_675.yaml` adjusts wheel
-commands to compensate for consistent physical drift. It defaults to `0.0`
-(no correction) and must be finite and strictly between -1 and 1.
-
-For forward travel, positive values bias right to compensate for leftward
-drift; negative values bias left to compensate for rightward drift.
-For example, `0.02` multiplies the left wheel command by 1.02 and the right
-by 0.98. The correction also applies to reverse motion and turns; zero wheel
-commands stay zero. At the wheel speed limit, both corrected commands are
-scaled together to preserve their ratio, reducing the requested overall speed.
-
-Tune it while the driver is running, starting with small changes:
-
-```bash
-ros2 param set /create_driver wheel_balance 0.02
-```
-
-The new value applies to the next `cmd_vel` message. Save the chosen value in
-the YAML file for subsequent launches. Runtime changes are not saved
-automatically. Check straight travel in both directions at representative
-speeds; this is a fixed correction, not an IMU heading controller.
-
-Encoder-based odometry remains independent of this command correction.
-Calibrate `left_wheel_distance_scale`, `right_wheel_distance_scale`, and
-`odometry_axle_length` separately when calibrating measured motion.
-
-## Python linting
-
-Run `ruff check .` from the workspace root to lint new Python code.
-Run `ruff check --show-files .` to see the selected files.
-Install Ruff separately if it is not already available (for example, `pipx install ruff`).
-
-`ruff.toml` explicitly opts in Python files written from scratch for this workspace,
-starting with `src/roombot_bringup/launch/roombot.launch.py`.
-Add each future Python file to `include` only if it was written from scratch;
-do not add existing or vendored files.
-External drivers and build outputs are excluded even when passed explicitly to Ruff.
-
-The rules follow the [ROS 2 Python style guidance](https://github.com/ros2/ros2_documentation/blob/lyrical/source/The-ROS2-Project/Contributing/Code-Style-Language-Versions.rst):
-PEP 8, single quotes where escaping is unnecessary, and one import per line.
-The line limit is 99 characters to match [ament_flake8](https://github.com/ament/ament_lint/blob/lyrical/ament_flake8/ament_flake8/configuration/ament_flake8.ini).
-Use hanging indents for continuation lines when writing code; Ruff's lint rules
-do not enforce every ROS 2 layout convention and do not replace the ament checks.
-
-## BNO085 over I2C
-
-The BNO fork's `lyrical` branch starts from upstream `bnbhat/add-covariance` commit
-`397b28fbdc323ef782f42865f1e88e9fe8649681`, which includes the timestamp fix and
-configurable IMU covariances. It adds a Lyrical CMake compatibility fix using
-exported ROS targets instead of `ament_target_dependencies`.
-
-The Roombot launch file starts `bno08x_driver` using
-`src/roombot_bringup/config/bno085_i2c.yaml`.
-It uses `/dev/i2c-1` at address `0x4A`, publishes IMU data at 100 Hz with
-frame ID `imu`, and disables magnetic-field publication.
-Keep `i2c.address` quoted because the driver expects a string.
-Rebuild after adding the config so it is available in the installed package.
-
-To start only the IMU from the workspace root after sourcing the workspace:
-
-```bash
-ros2 run bno08x_driver bno08x_driver --ros-args \
-  -r __node:=bno08x_driver \
-  --params-file src/roombot_bringup/config/bno085_i2c.yaml
-```
-
-The executable's default node name is `bno08x_ros`.
-The name remapping makes it match the config's `bno08x_driver` key;
-the bringup launch file already sets this name.
-
-The IMU covariance defaults are tunable starting values, not measurements of
-this sensor. Hardware communication and IMU fusion have not been tested here.
-
-## RPLIDAR C1 and laser filtering
-
-Bringup uses the Lyrical `lgdx_rplidar_c1` driver with
-`src/roombot_bringup/config/rplidar_c1.yaml`. It publishes raw scans on
-`/scan_raw`; `laser_filters` publishes the resulting scans on `/scan`.
-Configure SLAM to consume `/scan`.
-
-The serial port uses the configured CP2102N adapter's stable
-`/dev/serial/by-id/...` path, so it remains valid when `/dev/ttyUSB*` numbering
-changes. The C1 uses 460800 baud and publishes scans in the `laser` frame.
-
-`src/roombot_bringup/config/laser_filter.yaml` defines a box in the
-`base_footprint` frame. Its min/max bounds, in metres, enclose an obstructing
-robot part. Adjust them to match the hardware, allowing a small margin and
-ensuring the Z bounds include the laser scan plane.
-With `invert: false`, returns inside the box become `NaN`.
-
-The Roombot Xacro includes the original Create 2 description and adds a
-`laser` link attached to `base_footprint` by the fixed `laser_joint`, with
-`xyz="-0.1028 0.0 0.1028"` metres and a yaw of pi radians. Verify this mounting
-pose against the hardware before using SLAM. The separately mounted BNO085
-uses the `imu` link, currently coincident and aligned with `base_footprint`
-for angular velocity use. `robot_state_publisher` publishes both transforms.
-Compare `/scan_raw` and `/scan` in RViz after configuring the box.
-Rebuild after adding these configuration files so they are installed.
-
-## Updating dependencies
-
-New imports use the latest commit on each fork's `lyrical` branch. To update
-existing checkouts, run from the workspace root:
-
-```bash
-vcs custom src/external --git --args pull --ff-only
-source /opt/ros/lyrical/setup.bash
-rosdep install --from-paths src --ignore-src --rosdistro lyrical -y
-colcon build --symlink-install
-source install/setup.bash
-```
-
-Both checkouts should stay on their `lyrical` branches. The pull command only
-fast-forwards; resolve any local changes or diverged history before retrying.
-Pulling the workspace repository or running a build alone does not update the
-external repositories.
-
-The bundled `libcreate` source updates with `create_robot_lyrical`. Changes in
-the separate upstream `AutonomyLab/libcreate` repository must first be
-incorporated into that fork.
-
-Make, validate, commit, and push driver changes in the corresponding source
-fork. No manifest change is needed for new commits on the tracked branches.
-Branch tracking means fresh imports can use different revisions over time;
-APT package versions installed by `rosdep` are also not locked.
+BSD-3-Clause
