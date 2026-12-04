@@ -4,7 +4,7 @@
   <version>0.1.0</version>
   <description>Launch and configuration files for Roombot.</description>
   <maintainer email="65923146+GamerSocks@users.noreply.github.com">GamerSocks</maintainer>
-  <license>BSD-3-Clause</license>
+  <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

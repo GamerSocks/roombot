@@ -242,4 +242,5 @@ ros2 launch roombot_bringup navigation.launch.py      # SLAM and navigation
 
 ## License
 
-BSD-3-Clause
+[MIT](LICENSE). The driver forks and m-explore-ros2 imported into `src/external/`
+keep their own licenses.
